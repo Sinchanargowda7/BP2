@@ -1,0 +1,22 @@
+# --- Dependencies (Large folders you can re-install) ---
+node_modules/
+dist/
+build/
+__pycache__/
+*.egg-info/
+venv/
+target/
+
+# --- System Files (OS junk) ---
+.DS_Store
+Thumbs.db
+
+# --- Logs and Databases ---
+*.log
+*.sqlite
+
+# --- Security (NEVER commit these!) ---
+.env
+config.js
+secrets.json
+id_rsa

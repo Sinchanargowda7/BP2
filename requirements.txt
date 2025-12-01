@@ -1,0 +1,9 @@
+pandas
+numpy
+mysql-connector-python
+lightgbm
+xgboost         
+scikit-learn    
+joblib
+streamlit
+plotly
