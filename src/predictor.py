@@ -7,7 +7,7 @@ from sklearn.linear_model import Ridge
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.svm import SVR
 from sklearn.preprocessing import StandardScaler
-from datetime import timedelta
+from datetime import datetime, timedelta
 import warnings
 
 # Suppress warnings
@@ -144,13 +144,26 @@ class BPPredictor:
             X_sc = self.scaler_sys.fit_transform(X)
             # High C (10) forces it to respect outliers. Low epsilon (0.01) makes the tube tighter.
             self.models_sys = self._train_standard_model(X_sc, df['systolic'], SVR, C=10.0, epsilon=0.01)
-            self.models_dia = self._train_standard_model(X_sc, df['diastolic'], SVR, C=10.0, epsilon=0.01)
+            self.models_dia = self._train_standard_model(X_sc, df['diastolic'], SVR, C=10.0, epsilon=0.1)
 
         return True
 
-    def predict_future(self, hours=24, patient_context=None):
+    def predict_future(self, hours=24, patient_context=None, start_date=None):
+        """
+        Generates future predictions.
+        start_date: (Optional) datetime object. If provided, forecasts start from here.
+                    If None, forecasts start from the end of training data.
+        """
         if not self.models_sys: raise ValueError("Train first!")
-        future_dates = [self.last_timestamp + timedelta(hours=x+1) for x in range(hours)]
+        
+        # Determine start time for forecast
+        if start_date:
+            base_time = start_date
+        else:
+            base_time = self.last_timestamp
+
+        # Generate timestamps
+        future_dates = [base_time + timedelta(hours=x+1) for x in range(hours)]
         future_df = pd.DataFrame({'timestamp': future_dates})
         
         if patient_context:

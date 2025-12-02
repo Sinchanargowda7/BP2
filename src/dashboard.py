@@ -29,46 +29,46 @@ ANOMALY_PATH = '../data/anomalies.csv'
 LOOKUP_PATH = '../data/patient_lookup.csv'
 
 # ==========================================
-# 2. ALGORITHM KNOWLEDGE BASE (FIXED)
+# 2. ALGORITHM KNOWLEDGE BASE
 # ==========================================
 ALGO_INFO = {
     "Quantile LightGBM": {
-        "type": "Gradient Boosting (Tree)",  # <--- Fixed: Added missing key
+        "type": "Gradient Boosting (Tree)",
         "analogy_title": "The Safety Inspector",
         "analogy": "Imagine a safety officer who doesn't just tell you the 'Average' risk, but calculates the **Best Case** and **Worst Case** scenarios for every moment.",
         "best_for": "Medical forecasting where 'Safety Ranges' are critical.",
         "why": "It is the only model that draws the **Red & Blue Safety Bands** on the chart. It tells you: *'Your BP is likely 120, but there is a 5% risk it could hit 140.'*"
     },
     "XGBoost": {
-        "type": "Gradient Boosting (Tree)", # <--- Fixed
+        "type": "Gradient Boosting (Tree)",
         "analogy_title": "The Formula 1 Team",
         "analogy": "Think of it like a pit crew working sequentially. The first mechanic fixes the biggest problem. The second mechanic fixes the smaller errors left by the first. They keep refining until it's perfect.",
         "best_for": "Maximum speed and catching sudden, sharp spikes.",
         "why": "Blood pressure changes fast. XGBoost is excellent at learning 'Sudden Spikes' (like morning surges) that slower models might miss."
     },
     "Random Forest": {
-        "type": "Bagging Ensemble", # <--- Fixed
+        "type": "Bagging Ensemble",
         "analogy_title": "The Council of Doctors",
         "analogy": "Instead of relying on one doctor, you ask 100 different doctors for their opinion. Then, you take the average of all their answers to get the most reliable diagnosis.",
         "best_for": "Stability and reliability. It rarely makes wild guesses.",
         "why": "BP readings have 'noise' (random errors). By averaging 100 decision trees, Random Forest filters out the noise and gives you a very stable prediction."
     },
     "Ridge Regression": {
-        "type": "Linear Model", # <--- Fixed
+        "type": "Linear Model",
         "analogy_title": "The Accountant",
         "analogy": "It assigns a strict **'Price'** to every feature. *'Every 1 year of Age adds +0.5 to BP.'* *'Every 1 hour of Sleep subtracts -2.0 from BP.'*",
         "best_for": "Establishing a baseline linear trend.",
         "why": "It provides the most interpretable math. If your BP is simply rising with age, this model sees it clearly without overcomplicating things."
     },
     "KNN (k-Nearest Neighbors)": {
-        "type": "Instance Based", # <--- Fixed
+        "type": "Instance Based",
         "analogy_title": "The Historian",
         "analogy": "It doesn't calculate anything new. When you ask for a prediction, it looks back at your entire history and asks: **'Show me the 5 days from the past that look exactly like today.'** It then averages them.",
         "best_for": "Local pattern recognition.",
         "why": "Great for personalized medicine. If you have a unique reaction to 'Monday Mornings,' KNN will simply find all previous Monday Mornings and give you the average."
     },
     "SVR (Support Vector)": {
-        "type": "Kernel Method", # <--- Fixed
+        "type": "Kernel Method",
         "analogy_title": "The Boundary Builder",
         "analogy": "Imagine drawing a **'Road' (Tube)** that covers most of your data points. SVR tries to fit as many points as possible inside this road while keeping the road as flat as possible. Points outside the road are the 'Support Vectors'.",
         "best_for": "Complex, non-linear relationships where outliers need to be handled carefully.",
@@ -81,7 +81,6 @@ ALGO_INFO = {
 # ==========================================
 @st.cache_resource
 def load_resources(algo_name):
-    # Map selection to filename
     file_map = {
         "Quantile LightGBM": "lightgbm", "XGBoost": "xgboost", "Random Forest": "random_forest",
         "Ridge Regression": "ridge", "KNN (k-Nearest Neighbors)": "knn", "SVR (Support Vector)": "svr"
@@ -100,54 +99,27 @@ def load_resources(algo_name):
     except FileNotFoundError: return None, None, None, None
 
 def generate_forecast(predictor, start_date, days=1, p_data=None):
+    # Use predictor.predict_future which now supports start_date
     start_dt = datetime.combine(start_date, datetime.min.time())
-    future_dates = [start_dt + timedelta(hours=h) for h in range(24 * days)]
-    df = pd.DataFrame({'timestamp': future_dates})
     
-    df['hour'] = df['timestamp'].dt.hour
-    df['day_of_week'] = df['timestamp'].dt.dayofweek
-    df['is_weekend'] = (df['day_of_week'] >= 5).astype(int)
-    df['day_of_month'] = df['timestamp'].dt.day
-    
+    # Set up context
+    context = {}
     if p_data is not None:
-        df['age'] = p_data.get('age', 55)
-        df['is_diabetic'] = p_data.get('is_diabetic', 0)
-        df['is_on_medication'] = p_data.get('is_on_medication', 0)
+        context['age'] = p_data.get('age', 55)
+        context['is_diabetic'] = p_data.get('is_diabetic', 0)
+        context['is_on_medication'] = p_data.get('is_on_medication', 0)
     else:
-        df['age'], df['is_diabetic'], df['is_on_medication'] = 55, 0, 0
+        context = {'age': 55, 'is_diabetic': 0, 'is_on_medication': 0}
+        
+    context.update({
+        'stress_level': 50,
+        'sleep_minutes': 420,
+        'heart_rate': 72,
+        'steps': 0
+    })
     
-    df['stress_level'] = 50
-    df['sleep_minutes'] = 420
-    df['heart_rate'] = 72
-    df['steps'] = 0 
-
-    features = ['hour', 'day_of_week', 'is_weekend', 'day_of_month', 'age', 'is_diabetic', 'is_on_medication', 'stress_level', 'sleep_minutes', 'heart_rate', 'steps']
-    X = df[features]
-    
-    res = df[['timestamp']].copy()
-    
-    # Handle both Quantile (LightGBM) and Standard Models
-    if hasattr(predictor, 'models_sys') and hasattr(predictor.models_sys, 'keys') and 'mid' in predictor.models_sys:
-        res['systolic'] = predictor.models_sys['mid'].predict(X)
-        res['sys_lower'] = predictor.models_sys['lower'].predict(X)
-        res['sys_upper'] = predictor.models_sys['upper'].predict(X)
-        res['diastolic'] = predictor.models_dia['mid'].predict(X)
-        res['dia_lower'] = predictor.models_dia['lower'].predict(X)
-        res['dia_upper'] = predictor.models_dia['upper'].predict(X)
-    else:
-        # Fallback for standard models
-        try:
-            res['systolic'] = predictor.models_sys['mid'].predict(X)
-            res['diastolic'] = predictor.models_dia['mid'].predict(X)
-            res['sys_lower'] = predictor.models_sys['lower'].predict(X)
-            res['sys_upper'] = predictor.models_sys['upper'].predict(X)
-            res['dia_lower'] = predictor.models_dia['lower'].predict(X)
-            res['dia_upper'] = predictor.models_dia['upper'].predict(X)
-        except:
-            res['systolic'] = 120
-            res['diastolic'] = 80
-
-    return res
+    # Call the new logic
+    return predictor.predict_future(hours=24*days, patient_context=context, start_date=start_dt)
 
 def classify_bp(sys, dia):
     if sys >= 130 or dia >= 80: return "🚨 High Blood Pressure", "inverse"
@@ -158,7 +130,7 @@ def classify_bp(sys, dia):
 # ==========================================
 # 4. SIDEBAR & HEADER
 # ==========================================
-st.sidebar.title("⚙️ Models")
+st.sidebar.title("⚙️ Model Settings")
 algo_choice = st.sidebar.selectbox("Algorithm", list(ALGO_INFO.keys()))
 predictor, history, anomalies, patient_db = load_resources(algo_choice)
 
@@ -167,7 +139,7 @@ if predictor is None:
     st.stop()
 st.sidebar.success(f"✅ {algo_choice} Active")
 
-st.title("🩺 Blood pressure prediction")
+st.title("🩺 Revival AI")
 with st.container(border=True):
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     with c1:
@@ -206,8 +178,7 @@ with tab1:
 
         st.write(f"### 🩺 Result ({algo_choice})")
         with st.container(border=True):
-            # CHANGE: Give more space to the status card (Ratio 2:1.5)
-            c1, c2 = st.columns([2, 1.5])
+            c1, c2 = st.columns([3, 1])
             with c1: st.metric("Expected Blood Pressure", f"{sys_now} / {dia_now} mmHg")
             with c2: st.metric("Risk Status", status_text, delta_color=status_color)
 
@@ -254,7 +225,7 @@ with tab2:
         fig.add_hrect(y0=130, y1=200, fillcolor="#FF0000", opacity=0.08)
         st.plotly_chart(fig, use_container_width=True)
 
-# --- TAB 3: HOW IT WORKS (FINAL) ---
+# --- TAB 3: HOW IT WORKS ---
 with tab3:
     info = ALGO_INFO[algo_choice]
     
@@ -294,27 +265,15 @@ with tab3:
 
     st.markdown("---")
 
-    # 3. TRAINING & PREDICTION PROCESS (TEXT VERSION)
+    # 3. TRAINING & PREDICTION PROCESS
     st.subheader("3. Training & Prediction Pipeline")
-    st.write("The AI follows a strict logical process to generate every number you see:")
-    
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown("##### 📥 1. Gathering Intelligence")
-        st.write("It takes a complete snapshot of your current state:")
-        st.info("""
-        * **Biological:** Age, Diabetes, Medications.
-        * **Vitals:** Current Heart Rate & Activity.
-        * **Context:** Time of Day, Stress Level, Sleep Quality.
-        """)
+        st.markdown("##### 📥 Input Vector ($X$)")
+        st.code("X = [Hour, Day, Age, HeartRate, Steps, Stress, Sleep]", language="python")
     with c2:
-        st.markdown("##### 📤 2. Calculating the Outcome")
-        st.write("It maps these inputs to a personalized forecast:")
-        st.success("""
-        * **The Prediction:** Exact Systolic/Diastolic values.
-        * **The Risk:** Is this Normal, Elevated, or High?
-        * **The Confidence:** The Red/Blue safety bands (90% range).
-        """)
+        st.markdown("##### 📤 Output Variable ($Y$)")
+        st.latex(r"Y = f(X) + \epsilon")
 
     st.markdown("---")
 
