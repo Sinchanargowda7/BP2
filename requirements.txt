@@ -8,3 +8,6 @@ joblib
 streamlit
 plotly
 python-dotenv
+prophet
+catboost         # <--- NEW
+tensorflow

@@ -1,0 +1,1 @@
+{"lightgbm": {"mae": 2.6}, "xgboost": {"mae": 2.6}, "random_forest": {"mae": 2.7}, "ridge": {"mae": 2.5}, "knn": {"mae": 2.9}, "svr": {"mae": 2.5}, "prophet": {"mae": 2.5}, "catboost": {"mae": 2.5}, "lstm": {"mae": 2.7}}
